@@ -18,11 +18,11 @@ tenant-authz = { git = "https://github.com/DirkTheDaring/tenant-authz", tag = "v
 | Feature | Default | Dependencies Added | Purpose |
 | :--- | :---: | :--- | :--- |
 | `audit` | **Yes** | `tracing` | Emits structured `tracing::info!` / `warn!` events under `target: "audit"` with escaped (`Debug`) fields. |
-| `sigv4` | No | `hmac`, `sha2`, `hex`, `chrono`, `percent-encoding` | Enables `tenant_authz::sigv4::SigV4Verifier` (AWS Signature Version 4 header & presigned-query verification). |
+| `sigv4` | No | `hmac`, `sha2`, `hex`, `percent-encoding` | Enables `tenant_authz::sigv4::SigV4Verifier` (AWS Signature Version 4 header & presigned-query verification). |
 | `yaml` | No | `yaml-rust2` | Enables `tenant_authz::yaml::YamlCredentialLoader` (pure safe Rust, zero `unsafe`, 16 MiB size cap, Unix `0600` warning). |
 | `test-bypass` | No | *(none)* | Enables `TEST_BYPASS:<id>` header auth in `AuthSettings`. **Never enable in production builds** (keep in `[dev-dependencies]` only). |
 
-- **MSRV**: Rust `1.83` (`edition = "2021"`).
+- **MSRV**: Rust `1.88` (`edition = "2021"`).
 - **Prelude**: `use tenant_authz::prelude::*;` re-exports all core authorization, identity, tenancy, error, and replay-protection types.
 
 ---

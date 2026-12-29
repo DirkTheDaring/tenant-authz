@@ -3,7 +3,7 @@
 [![CI](https://github.com/DirkTheDaring/tenant-authz/actions/workflows/ci.yml/badge.svg)](https://github.com/DirkTheDaring/tenant-authz/actions/workflows/ci.yml)
 [![Security](https://github.com/DirkTheDaring/tenant-authz/actions/workflows/security.yml/badge.svg)](https://github.com/DirkTheDaring/tenant-authz/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![MSRV: 1.83](https://img.shields.io/badge/MSRV-1.83-orange.svg)](Cargo.toml)
+[![MSRV: 1.88](https://img.shields.io/badge/MSRV-1.88-orange.svg)](Cargo.toml)
 
 A transport-agnostic, **fail-closed** Rust library for multi-tenant capability & role authorization, host-based tenancy routing, and optional AWS SigV4 / YAML credential adapters.
 

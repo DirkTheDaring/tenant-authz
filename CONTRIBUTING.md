@@ -4,7 +4,7 @@ Thank you for your interest in contributing to `tenant-authz`!
 
 ## Development Prerequisites
 
-- Rust toolchain `>= 1.83` (MSRV) with `rustfmt` and `clippy` components installed.
+- Rust toolchain `>= 1.88` (MSRV) with `rustfmt` and `clippy` components installed.
 
 ## Local Verification
 

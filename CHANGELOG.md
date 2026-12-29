@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Crate-wide `#![forbid(unsafe_code)]` enforcement.
 - Enterprise GitHub repository governance (`LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`, `deny.toml`, issue/PR templates, Dependabot, and GitHub Actions CI/security/release workflows).
 
+### Changed
+- Replaced unmaintained `chrono` (`RUSTSEC-2026-0543`) in `sigv4` with a zero-dependency UTC `YYYYMMDDTHHMMSSZ` parser/formatter.
+- Upgraded dependencies: `thiserror` 2, `hmac` 0.13, `sha2` 0.11, and `yaml-rust2` 0.13.
+- Updated MSRV to Rust `1.88`.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

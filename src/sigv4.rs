@@ -1,11 +1,156 @@
 use crate::authn::{AuthRequest, AuthVerifyError, SignatureVerifier};
 use crate::identity::constant_time_eq;
-use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
+use std::time::{SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
 type HmacSha256 = Hmac<Sha256>;
+
+/// Compact UTC timestamp in AWS SigV4 `YYYYMMDDTHHMMSSZ` format (zero external deps).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct AmzTimestamp {
+    year: i32,
+    month: u8,
+    day: u8,
+    hour: u8,
+    minute: u8,
+    second: u8,
+    unix_secs: i64,
+}
+
+impl AmzTimestamp {
+    fn parse(s: &str) -> Option<Self> {
+        let b = s.as_bytes();
+        if b.len() != 16 || b[8] != b'T' || b[15] != b'Z' {
+            return None;
+        }
+        let year = parse_u32(&b[0..4])? as i32;
+        let month = parse_u32(&b[4..6])? as u8;
+        let day = parse_u32(&b[6..8])? as u8;
+        let hour = parse_u32(&b[9..11])? as u8;
+        let minute = parse_u32(&b[11..13])? as u8;
+        let second = parse_u32(&b[13..15])? as u8;
+
+        if !(1..=12).contains(&month)
+            || day < 1
+            || day > days_in_month(year, month)
+            || hour > 23
+            || minute > 59
+            || second > 59
+        {
+            return None;
+        }
+
+        let days = days_from_civil(year, month, day);
+        let unix_secs = days
+            .checked_mul(86_400)?
+            .checked_add(i64::from(hour) * 3_600 + i64::from(minute) * 60 + i64::from(second))?;
+
+        Some(Self {
+            year,
+            month,
+            day,
+            hour,
+            minute,
+            second,
+            unix_secs,
+        })
+    }
+
+    fn now() -> Self {
+        let secs = match SystemTime::now().duration_since(UNIX_EPOCH) {
+            Ok(d) => d.as_secs() as i64,
+            Err(e) => -(e.duration().as_secs() as i64),
+        };
+        Self::from_unix_secs(secs)
+    }
+
+    fn from_unix_secs(unix_secs: i64) -> Self {
+        let days = unix_secs.div_euclid(86_400);
+        let rem = unix_secs.rem_euclid(86_400);
+        let (year, month, day) = civil_from_days(days);
+        let hour = (rem / 3_600) as u8;
+        let minute = ((rem % 3_600) / 60) as u8;
+        let second = (rem % 60) as u8;
+        Self {
+            year,
+            month,
+            day,
+            hour,
+            minute,
+            second,
+            unix_secs,
+        }
+    }
+
+    fn date_only(&self) -> String {
+        format!("{:04}{:02}{:02}", self.year, self.month, self.day)
+    }
+
+    fn amz_date(&self) -> String {
+        format!(
+            "{:04}{:02}{:02}T{:02}{:02}{:02}Z",
+            self.year, self.month, self.day, self.hour, self.minute, self.second
+        )
+    }
+}
+
+fn parse_u32(bytes: &[u8]) -> Option<u32> {
+    let mut val: u32 = 0;
+    for &b in bytes {
+        if !b.is_ascii_digit() {
+            return None;
+        }
+        val = val * 10 + u32::from(b - b'0');
+    }
+    Some(val)
+}
+
+fn is_leap_year(year: i32) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+}
+
+fn days_in_month(year: i32, month: u8) -> u8 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if is_leap_year(year) {
+                29
+            } else {
+                28
+            }
+        }
+        _ => 0,
+    }
+}
+
+/// Howard Hinnant's civil-to-days algorithm (days since 1970-01-01).
+fn days_from_civil(year: i32, month: u8, day: u8) -> i64 {
+    let y = i64::from(year) - if month <= 2 { 1 } else { 0 };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let m = i64::from(month);
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + i64::from(day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Howard Hinnant's days-to-civil algorithm (inverse of `days_from_civil`).
+fn civil_from_days(days: i64) -> (i32, u8, u8) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = mp + if mp < 10 { 3 } else { -9 };
+    let year = y + if m <= 2 { 1 } else { 0 };
+    (year as i32, m as u8, d as u8)
+}
 
 /// Represents the parsed components of the Authorization header.
 #[derive(Debug)]
@@ -92,18 +237,17 @@ impl SigV4Verifier {
             ));
         };
 
-        let timestamp = NaiveDateTime::parse_from_str(date_str, "%Y%m%dT%H%M%SZ")
-            .map(|dt| Utc.from_utc_datetime(&dt))
-            .map_err(|_| AuthVerifyError::MalformedHeader("Invalid date format".into()))?;
+        let timestamp = AmzTimestamp::parse(date_str)
+            .ok_or_else(|| AuthVerifyError::MalformedHeader("Invalid date format".into()))?;
 
         const MAX_SKEW_SECONDS: i64 = 15 * 60;
-        let now = Utc::now();
-        let skew_seconds = (now - timestamp).num_seconds().abs();
-        if skew_seconds > MAX_SKEW_SECONDS {
+        let now = AmzTimestamp::now();
+        let skew_seconds = now.unix_secs.abs_diff(timestamp.unix_secs);
+        if skew_seconds > MAX_SKEW_SECONDS as u64 {
             return Err(AuthVerifyError::RequestTimeTooSkewed);
         }
 
-        let date_only = timestamp.format("%Y%m%d").to_string();
+        let date_only = timestamp.date_only();
 
         let scope_parts: Vec<&str> = parsed_auth.credential_scope.split('/').collect();
         if scope_parts.len() != 4 {
@@ -265,9 +409,8 @@ impl SigV4Verifier {
         let credential_scope = cred_parts[1].to_string();
 
         let amz_date = amz_date.ok_or(AuthVerifyError::AuthorizationQueryParametersError)?;
-        let timestamp = NaiveDateTime::parse_from_str(&amz_date, "%Y%m%dT%H%M%SZ")
-            .map(|dt| Utc.from_utc_datetime(&dt))
-            .map_err(|_| AuthVerifyError::AuthorizationQueryParametersError)?;
+        let timestamp = AmzTimestamp::parse(&amz_date)
+            .ok_or(AuthVerifyError::AuthorizationQueryParametersError)?;
 
         // AWS SigV4 caps X-Amz-Expires at 7 days (604,800 seconds) and requires >= 1.
         // Using checked arithmetic prevents DoS panics on huge i64 values.
@@ -278,16 +421,15 @@ impl SigV4Verifier {
         if !(1..=MAX_PRESIGNED_EXPIRES_SECONDS).contains(&expires) {
             return Err(AuthVerifyError::AuthorizationQueryParametersError);
         }
-        let now = Utc::now();
-        if timestamp > now + chrono::Duration::seconds(MAX_FUTURE_SKEW_SECONDS) {
+        let now = AmzTimestamp::now();
+        if timestamp.unix_secs > now.unix_secs.saturating_add(MAX_FUTURE_SKEW_SECONDS) {
             return Err(AuthVerifyError::RequestTimeTooSkewed);
         }
-        let expiry_duration = chrono::Duration::try_seconds(expires)
-            .ok_or(AuthVerifyError::AuthorizationQueryParametersError)?;
         let expires_at = timestamp
-            .checked_add_signed(expiry_duration)
+            .unix_secs
+            .checked_add(expires)
             .ok_or(AuthVerifyError::AuthorizationQueryParametersError)?;
-        if now > expires_at {
+        if now.unix_secs > expires_at {
             return Err(AuthVerifyError::RequestExpired);
         }
 
@@ -295,7 +437,7 @@ impl SigV4Verifier {
         if scope_parts.len() != 4 {
             return Err(AuthVerifyError::AuthorizationQueryParametersError);
         }
-        let date_only = timestamp.format("%Y%m%d").to_string();
+        let date_only = timestamp.date_only();
         if scope_parts[0] != date_only {
             return Err(AuthVerifyError::AuthorizationQueryParametersError);
         }
@@ -620,7 +762,7 @@ impl SigV4Verifier {
     fn create_string_to_sign(
         &self,
         canonical_request: &str,
-        timestamp: &DateTime<Utc>,
+        timestamp: &AmzTimestamp,
         credential_scope: &str,
     ) -> String {
         let mut hasher = Sha256::new();
@@ -628,7 +770,7 @@ impl SigV4Verifier {
         let request_hash = hex::encode(hasher.finalize());
         format!(
             "AWS4-HMAC-SHA256\n{}\n{}\n{}",
-            timestamp.format("%Y%m%dT%H%M%SZ"),
+            timestamp.amz_date(),
             credential_scope,
             request_hash
         )
@@ -702,9 +844,9 @@ mod tests {
     #[test]
     fn rejects_header_auth_without_signed_host() {
         let verifier = SigV4Verifier::new("us-east-1", "s3");
-        let now = Utc::now();
-        let date_only = now.format("%Y%m%d").to_string();
-        let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
+        let now = AmzTimestamp::now();
+        let date_only = now.date_only();
+        let amz_date = now.amz_date();
 
         let auth = format!(
             "AWS4-HMAC-SHA256 Credential=AKIA/{}/us-east-1/s3/aws4_request, SignedHeaders=x-amz-date, Signature=deadbeef",
@@ -730,9 +872,9 @@ mod tests {
     #[test]
     fn rejects_presigned_url_without_signed_host() {
         let verifier = SigV4Verifier::new("us-east-1", "s3");
-        let now = Utc::now();
-        let date_only = now.format("%Y%m%d").to_string();
-        let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
+        let now = AmzTimestamp::now();
+        let date_only = now.date_only();
+        let amz_date = now.amz_date();
 
         let query = format!(
             "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIA%2F{}%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date={}&X-Amz-Expires=60&X-Amz-SignedHeaders=x-amz-date&X-Amz-Signature=deadbeef",
@@ -752,9 +894,9 @@ mod tests {
     #[test]
     fn rejects_huge_expires_without_panicking() {
         let verifier = SigV4Verifier::new("us-east-1", "s3");
-        let now = Utc::now();
-        let date_only = now.format("%Y%m%d").to_string();
-        let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
+        let now = AmzTimestamp::now();
+        let date_only = now.date_only();
+        let amz_date = now.amz_date();
 
         let query = format!(
             "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIA%2F{}%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date={}&X-Amz-Expires=9223372036854775807&X-Amz-SignedHeaders=host&X-Amz-Signature=deadbeef",
@@ -774,9 +916,9 @@ mod tests {
     #[test]
     fn rejects_duplicate_presigned_credential_param() {
         let verifier = SigV4Verifier::new("us-east-1", "s3");
-        let now = Utc::now();
-        let date_only = now.format("%Y%m%d").to_string();
-        let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
+        let now = AmzTimestamp::now();
+        let date_only = now.date_only();
+        let amz_date = now.amz_date();
 
         let query = format!(
             "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIA1%2F{}%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Credential=AKIA2%2F{}%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date={}&X-Amz-Expires=60&X-Amz-SignedHeaders=host&X-Amz-Signature=deadbeef",
@@ -796,9 +938,9 @@ mod tests {
     #[test]
     fn rejects_missing_signed_header_and_duplicate_host() {
         let verifier = SigV4Verifier::new("us-east-1", "s3");
-        let now = Utc::now();
-        let date_only = now.format("%Y%m%d").to_string();
-        let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
+        let now = AmzTimestamp::now();
+        let date_only = now.date_only();
+        let amz_date = now.amz_date();
 
         let auth = format!(
             "AWS4-HMAC-SHA256 Credential=AKIA/{}/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-date, Signature=deadbeef",
@@ -840,9 +982,9 @@ mod tests {
     #[test]
     fn rejects_malformed_query_string_instead_of_treating_as_empty() {
         let verifier = SigV4Verifier::new("us-east-1", "s3");
-        let now = Utc::now();
-        let date_only = now.format("%Y%m%d").to_string();
-        let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
+        let now = AmzTimestamp::now();
+        let date_only = now.date_only();
+        let amz_date = now.amz_date();
         let secret = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
         let payload_hash = "UNSIGNED-PAYLOAD";
 
@@ -903,9 +1045,9 @@ mod tests {
     #[test]
     fn rejects_duplicate_authorization_directives_and_signed_headers() {
         let verifier = SigV4Verifier::new("us-east-1", "s3");
-        let now = Utc::now();
-        let date_only = now.format("%Y%m%d").to_string();
-        let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
+        let now = AmzTimestamp::now();
+        let date_only = now.date_only();
+        let amz_date = now.amz_date();
 
         let dup_cred = format!(
             "AWS4-HMAC-SHA256 Credential=A/{}/us-east-1/s3/aws4_request, Credential=B/{}/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-date, Signature=deadbeef",
@@ -974,9 +1116,9 @@ mod tests {
     #[test]
     fn rejects_unknown_auth_directive_and_presigned_duplicate_signed_headers() {
         let verifier = SigV4Verifier::new("us-east-1", "s3");
-        let now = Utc::now();
-        let date_only = now.format("%Y%m%d").to_string();
-        let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
+        let now = AmzTimestamp::now();
+        let date_only = now.date_only();
+        let amz_date = now.amz_date();
 
         // Unknown directive in Authorization header
         let unknown_dir = format!(
@@ -1038,5 +1180,30 @@ mod tests {
         assert_eq!(plus, "k=a%2Bb");
         assert_eq!(space, "k=a%20b");
         assert_ne!(plus, space);
+    }
+
+    #[test]
+    fn amz_timestamp_parses_validates_and_roundtrips() {
+        let epoch = AmzTimestamp::parse("19700101T000000Z").unwrap();
+        assert_eq!(epoch.unix_secs, 0);
+        assert_eq!(AmzTimestamp::from_unix_secs(0), epoch);
+        assert_eq!(epoch.date_only(), "19700101");
+        assert_eq!(epoch.amz_date(), "19700101T000000Z");
+
+        // Known leap day & non-leap years
+        let leap = AmzTimestamp::parse("20240229T235959Z").unwrap();
+        assert_eq!(AmzTimestamp::from_unix_secs(leap.unix_secs), leap);
+        assert!(AmzTimestamp::parse("20000229T120000Z").is_some());
+        assert!(AmzTimestamp::parse("19000229T120000Z").is_none());
+        assert!(AmzTimestamp::parse("20260229T120000Z").is_none());
+
+        // Malformed / out-of-range dates must be rejected
+        assert!(AmzTimestamp::parse("20261301T000000Z").is_none());
+        assert!(AmzTimestamp::parse("20260001T000000Z").is_none());
+        assert!(AmzTimestamp::parse("20260132T000000Z").is_none());
+        assert!(AmzTimestamp::parse("20260101T240000Z").is_none());
+        assert!(AmzTimestamp::parse("20260101T006000Z").is_none());
+        assert!(AmzTimestamp::parse("20260101T000060Z").is_none());
+        assert!(AmzTimestamp::parse("20260101-000000Z").is_none());
     }
 }
