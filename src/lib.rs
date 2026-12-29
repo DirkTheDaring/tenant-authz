@@ -1,5 +1,7 @@
 //! Fail-closed, multi-tenant capability/role authorization, host tenancy routing,
 //! and optional SigV4 / YAML credential adapters.
+
+#![forbid(unsafe_code)]
 //!
 //! # Quick Start (Dynamic String Capabilities)
 //! ```rust

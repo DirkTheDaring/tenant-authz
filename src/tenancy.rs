@@ -35,7 +35,9 @@ pub enum TenantResolutionError {
     #[error("Duplicate host pattern '{0}' in tenant routing rules")]
     DuplicateRoutingRuleHost(String),
 
-    #[error("Catch-all '*' routing rule must be placed last so it does not shadow exact host rules")]
+    #[error(
+        "Catch-all '*' routing rule must be placed last so it does not shadow exact host rules"
+    )]
     ShadowedCatchAllRule,
 }
 
@@ -228,7 +230,10 @@ fn host_rule_matches(rule_host: &str, request_host_normalized: &str) -> bool {
     normalize_host_for_match(rule_host, false).as_deref() == Some(request_host_normalized)
 }
 
-fn extract_normalized_host(headers: &HostHeaders<'_>, trust: ForwardedHeaderTrust) -> Option<String> {
+fn extract_normalized_host(
+    headers: &HostHeaders<'_>,
+    trust: ForwardedHeaderTrust,
+) -> Option<String> {
     match trust {
         ForwardedHeaderTrust::None => normalize_host_for_match(headers.host?, false),
         ForwardedHeaderTrust::XForwardedHostOnly => {
@@ -504,7 +509,10 @@ mod tests {
             ..Default::default()
         };
 
-        assert_eq!(resolve_tenant_id(&headers, &rules, false).as_deref(), Some("dev"));
+        assert_eq!(
+            resolve_tenant_id(&headers, &rules, false).as_deref(),
+            Some("dev")
+        );
     }
 
     #[test]
@@ -566,7 +574,10 @@ mod tests {
             ..Default::default()
         };
 
-        assert_eq!(resolve_tenant_id(&headers, &rules, false).as_deref(), Some("dev"));
+        assert_eq!(
+            resolve_tenant_id(&headers, &rules, false).as_deref(),
+            Some("dev")
+        );
     }
 
     #[test]
@@ -626,10 +637,14 @@ mod tests {
             forwarded: Some("host=victim.local"),
             x_forwarded_host: Some("attacker.local"),
         };
-        assert_eq!(resolver.resolve(&headers), Err(TenantResolutionError::UnknownHost));
+        assert_eq!(
+            resolver.resolve(&headers),
+            Err(TenantResolutionError::UnknownHost)
+        );
 
         // Explicit XForwardedHostOnly ignores attacker's Forwarded header completely.
-        let xfh_only = resolver.with_forwarded_header_trust(ForwardedHeaderTrust::XForwardedHostOnly);
+        let xfh_only =
+            resolver.with_forwarded_header_trust(ForwardedHeaderTrust::XForwardedHostOnly);
         assert_eq!(
             xfh_only.resolve(&headers).unwrap().unwrap().as_str(),
             "attacker"

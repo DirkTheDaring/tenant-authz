@@ -12,7 +12,7 @@
 
 ```toml
 [dependencies]
-tenant-authz = { path = "../tenant-authz", features = ["audit", "sigv4", "yaml"] }
+tenant-authz = { git = "https://github.com/DirkTheDaring/tenant-authz", tag = "v0.2.0", features = ["audit", "sigv4", "yaml"] }
 ```
 
 | Feature | Default | Dependencies Added | Purpose |

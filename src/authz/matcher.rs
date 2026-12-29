@@ -77,7 +77,8 @@ pub struct PathSegmentMatcher;
 
 impl PathSegmentMatcher {
     fn has_invalid_segments(s: &str) -> bool {
-        s.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..")
+        s.split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
     }
 }
 
@@ -99,7 +100,10 @@ impl ResourceMatcher for PathSegmentMatcher {
             );
         }
         if pattern.contains('*') || pattern.contains('?') {
-            return Err("arbitrary wildcards are not permitted; use standalone '*' or trailing '/' prefix".to_string());
+            return Err(
+                "arbitrary wildcards are not permitted; use standalone '*' or trailing '/' prefix"
+                    .to_string(),
+            );
         }
         if pattern.starts_with('/') {
             return Err("pattern must not start with '/'".to_string());

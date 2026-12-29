@@ -35,7 +35,9 @@ pub fn log_audit_decision(
     }
     #[cfg(not(feature = "audit"))]
     {
-        let _ = (username, tenant_id, resource, scope, action, decision, role, reason);
+        let _ = (
+            username, tenant_id, resource, scope, action, decision, role, reason,
+        );
     }
 }
 

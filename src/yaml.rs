@@ -42,9 +42,8 @@ impl CredentialLoader for YamlCredentialLoader {
         // the raw buffer on drop so plaintext secrets do not linger on the heap.
         const MAX_CREDENTIALS_FILE_BYTES: u64 = 16 * 1024 * 1024;
         use std::io::Read;
-        let file = std::fs::File::open(&self.path).map_err(|e| {
-            CredentialLoadError::Io(format!("'{}': {}", self.path.display(), e))
-        })?;
+        let file = std::fs::File::open(&self.path)
+            .map_err(|e| CredentialLoadError::Io(format!("'{}': {}", self.path.display(), e)))?;
 
         #[cfg(all(unix, feature = "audit"))]
         {
@@ -82,9 +81,8 @@ impl CredentialLoader for YamlCredentialLoader {
             })?,
         );
 
-        let docs = YamlLoader::load_from_str(content.as_str()).map_err(|e| {
-            CredentialLoadError::Parse(format!("'{}': {}", self.path.display(), e))
-        })?;
+        let docs = YamlLoader::load_from_str(content.as_str())
+            .map_err(|e| CredentialLoadError::Parse(format!("'{}': {}", self.path.display(), e)))?;
 
         let Some(root) = docs.first() else {
             return Ok(HashMap::new());
@@ -140,12 +138,8 @@ impl CredentialLoader for YamlCredentialLoader {
             }
 
             let access_key = require_string(entry_map, "access_key", &self.path, idx)?;
-            let secret_key = SecretString::new(require_string(
-                entry_map,
-                "secret_key",
-                &self.path,
-                idx,
-            )?);
+            let secret_key =
+                SecretString::new(require_string(entry_map, "secret_key", &self.path, idx)?);
 
             let record = if has_user {
                 let username = require_string(entry_map, "username", &self.path, idx)?;
@@ -249,10 +243,8 @@ mod tests {
 
     #[test]
     fn loads_valid_credentials_and_rejects_empty_or_duplicate_entries() {
-        let dir = std::env::temp_dir().join(format!(
-            "tenant-authz-yaml-test-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("tenant-authz-yaml-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
 
         let roles = HashMap::from([("alice".to_string(), SystemRole::Admin)]);
@@ -268,11 +260,17 @@ mod tests {
             .load()
             .unwrap();
         let rec = loaded.get("AKIA123").unwrap();
-        assert_eq!(rec.principal, AuthenticatedPrincipal::user("alice", SystemRole::Admin));
+        assert_eq!(
+            rec.principal,
+            AuthenticatedPrincipal::user("alice", SystemRole::Admin)
+        );
         assert_eq!(rec.secret_key.expose_secret(), "supersecret");
 
         let sa_rec = loaded.get("SA_KEY_1").unwrap();
-        assert_eq!(sa_rec.principal, AuthenticatedPrincipal::service_account("ci-bot"));
+        assert_eq!(
+            sa_rec.principal,
+            AuthenticatedPrincipal::service_account("ci-bot")
+        );
         assert_eq!(sa_rec.secret_key.expose_secret(), "botsecret");
 
         // Ambiguous entry with both username and service_account must fail closed

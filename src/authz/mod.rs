@@ -83,9 +83,9 @@ pub enum MemberTarget {
 impl MemberTarget {
     pub fn name(&self) -> &str {
         match self {
-            MemberTarget::User(s)
-            | MemberTarget::Group(s)
-            | MemberTarget::ServiceAccount(s) => s.as_str(),
+            MemberTarget::User(s) | MemberTarget::Group(s) | MemberTarget::ServiceAccount(s) => {
+                s.as_str()
+            }
         }
     }
 }
@@ -592,7 +592,11 @@ impl<C: CapabilityKey, R: RoleBundle<C>> AuthorizationPolicy<C, R> {
     }
 
     pub fn tenant_ids(&self) -> Vec<TenantId> {
-        self.tenant_order.iter().cloned().map(TenantId::new).collect()
+        self.tenant_order
+            .iter()
+            .cloned()
+            .map(TenantId::new)
+            .collect()
     }
 
     /// Resolves effective capabilities and matching membership sources for `(principal, tenant, resource, scope)`.
@@ -1023,10 +1027,8 @@ impl<C: CapabilityKey, R: RoleBundle<C>> PolicyStore<C, R> {
 }
 
 /// Fluent builder for `AuthorizationPolicy` that validates on `.build()`.
-pub struct AuthorizationPolicyBuilder<
-    C: CapabilityKey = String,
-    R: RoleBundle<C> = NoBuiltinRoles,
-> {
+pub struct AuthorizationPolicyBuilder<C: CapabilityKey = String, R: RoleBundle<C> = NoBuiltinRoles>
+{
     groups: Vec<GroupDefinition>,
     custom_roles: Vec<(String, Vec<C>)>,
     all_capabilities: HashSet<C>,
@@ -1143,18 +1145,36 @@ mod tests {
 
         let alice = AuthenticatedUser::new("alice", SystemRole::User);
         let decision = policy
-            .authorize(&alice, None, "q4-revenue", None, &"reports:read".to_string())
+            .authorize(
+                &alice,
+                None,
+                "q4-revenue",
+                None,
+                &"reports:read".to_string(),
+            )
             .unwrap();
         assert_eq!(decision.sources, vec!["User: alice"]);
 
         // Missing capability denied
         assert!(policy
-            .check_permission(&alice, None, "q4-revenue", None, &"reports:write".to_string())
+            .check_permission(
+                &alice,
+                None,
+                "q4-revenue",
+                None,
+                &"reports:write".to_string()
+            )
             .is_err());
 
         // Resource deny wins
         assert!(policy
-            .check_permission(&alice, None, "q4-secret-plan", None, &"reports:read".to_string())
+            .check_permission(
+                &alice,
+                None,
+                "q4-secret-plan",
+                None,
+                &"reports:read".to_string()
+            )
             .is_err());
     }
 
@@ -1226,7 +1246,10 @@ mod tests {
             )
             .build()
             .unwrap_err();
-        assert!(matches!(err_group, PolicyValidationError::UnknownGroup { .. }));
+        assert!(matches!(
+            err_group,
+            PolicyValidationError::UnknownGroup { .. }
+        ));
 
         let err_cap = AuthorizationPolicy::dynamic_builder(["reports:delete".to_string()])
             .with_custom_role("reader", ["reports:delete".to_string()])
@@ -1255,10 +1278,10 @@ mod tests {
 
         let err_empty_target = AuthorizationPolicy::dynamic_builder(["read".to_string()])
             .with_custom_role("reader", ["read".to_string()])
-            .with_default_tenant(
-                TenantPolicy::new("default")
-                    .with_member(MemberRule::user("   ", RoleAssignment::Custom("reader".into()))),
-            )
+            .with_default_tenant(TenantPolicy::new("default").with_member(MemberRule::user(
+                "   ",
+                RoleAssignment::Custom("reader".into()),
+            )))
             .build()
             .unwrap_err();
         assert!(matches!(
@@ -1315,8 +1338,14 @@ mod tests {
             "org/./app",
             "org/..\\secret",
         ] {
-            assert!(!m.matches("*", bad_res), "expected rejected resource: {bad_res}");
-            assert!(!m.matches("org/", bad_res), "expected rejected resource: {bad_res}");
+            assert!(
+                !m.matches("*", bad_res),
+                "expected rejected resource: {bad_res}"
+            );
+            assert!(
+                !m.matches("org/", bad_res),
+                "expected rejected resource: {bad_res}"
+            );
         }
     }
 
@@ -1358,13 +1387,23 @@ mod tests {
             .authorize_default(sa, "org/app", &"pull".to_string())
             .unwrap();
         assert_eq!(sa_dec.sources, vec!["ServiceAccount: deploy"]);
-        assert!(policy.check_permission_default(sa, "org/app", &"push".to_string()).is_err());
-        assert!(policy.check_permission_default(sa, "org/app", &"delete".to_string()).is_err());
+        assert!(policy
+            .check_permission_default(sa, "org/app", &"push".to_string())
+            .is_err());
+        assert!(policy
+            .check_permission_default(sa, "org/app", &"delete".to_string())
+            .is_err());
 
         // Human user gets user ("delete") + group ("push"), never service_account ("pull")
-        assert!(policy.check_permission_default(human, "org/app", &"delete".to_string()).is_ok());
-        assert!(policy.check_permission_default(human, "org/app", &"push".to_string()).is_ok());
-        assert!(policy.check_permission_default(human, "org/app", &"pull".to_string()).is_err());
+        assert!(policy
+            .check_permission_default(human, "org/app", &"delete".to_string())
+            .is_ok());
+        assert!(policy
+            .check_permission_default(human, "org/app", &"push".to_string())
+            .is_ok());
+        assert!(policy
+            .check_permission_default(human, "org/app", &"pull".to_string())
+            .is_err());
 
         // Anonymous matches no MemberRules
         assert!(policy
@@ -1446,12 +1485,14 @@ mod tests {
     #[test]
     fn glob_matcher_specificity_ignores_wildcard_padding() {
         let policy = AuthorizationPolicy::dynamic_builder(["read".to_string()])
-            .with_default_tenant(TenantPolicy::new("default").with_public_access(
-                PublicAccessPolicy::new()
-                    .with_public_capabilities(["read".to_string()])
-                    .with_public_patterns(["org/******".into()])
-                    .with_private_patterns(["org/sec*".into()]),
-            ))
+            .with_default_tenant(
+                TenantPolicy::new("default").with_public_access(
+                    PublicAccessPolicy::new()
+                        .with_public_capabilities(["read".to_string()])
+                        .with_public_patterns(["org/******".into()])
+                        .with_private_patterns(["org/sec*".into()]),
+                ),
+            )
             .build()
             .unwrap();
 
@@ -1465,12 +1506,14 @@ mod tests {
 
         // "**" and "*" must tie fail-closed to private
         let tie_policy = AuthorizationPolicy::dynamic_builder(["read".to_string()])
-            .with_default_tenant(TenantPolicy::new("default").with_public_access(
-                PublicAccessPolicy::new()
-                    .with_public_capabilities(["read".to_string()])
-                    .with_public_patterns(["**".into()])
-                    .with_private_patterns(["*".into()]),
-            ))
+            .with_default_tenant(
+                TenantPolicy::new("default").with_public_access(
+                    PublicAccessPolicy::new()
+                        .with_public_capabilities(["read".to_string()])
+                        .with_public_patterns(["**".into()])
+                        .with_private_patterns(["*".into()]),
+                ),
+            )
             .build()
             .unwrap();
         assert!(tie_policy
@@ -1506,8 +1549,11 @@ mod tests {
                         .with_resource_deny(["team/secret".into()]),
                 )
                 .with_member(
-                    MemberRule::service_account_grants("ci", ["pull".to_string(), "push".to_string()])
-                        .with_resource_allow(["team/app".into()]),
+                    MemberRule::service_account_grants(
+                        "ci",
+                        ["pull".to_string(), "push".to_string()],
+                    )
+                    .with_resource_allow(["team/app".into()]),
                 ),
         )
         .build()
@@ -1629,30 +1675,34 @@ mod tests {
 
     #[test]
     fn per_tenant_groups_are_isolated_and_reject_global_collisions() {
-        let policy = AuthorizationPolicy::dynamic_builder(["read".to_string(), "write".to_string()])
-            .with_group(GroupDefinition {
-                name: "corp-auditors".into(),
-                users: vec!["auditor".into()],
-            })
-            .with_tenant(
-                TenantPolicy::new("tenant-a")
-                    .with_group(GroupDefinition {
-                        name: "admins".into(),
-                        users: vec!["alice".into()],
-                    })
-                    .with_member(MemberRule::group_grants("admins", ["write".to_string()]))
-                    .with_member(MemberRule::group_grants("corp-auditors", ["read".to_string()])),
-            )
-            .with_tenant(
-                TenantPolicy::new("tenant-b")
-                    .with_group(GroupDefinition {
-                        name: "admins".into(),
-                        users: vec!["bob".into()],
-                    })
-                    .with_member(MemberRule::group_grants("admins", ["write".to_string()])),
-            )
-            .build()
-            .unwrap();
+        let policy =
+            AuthorizationPolicy::dynamic_builder(["read".to_string(), "write".to_string()])
+                .with_group(GroupDefinition {
+                    name: "corp-auditors".into(),
+                    users: vec!["auditor".into()],
+                })
+                .with_tenant(
+                    TenantPolicy::new("tenant-a")
+                        .with_group(GroupDefinition {
+                            name: "admins".into(),
+                            users: vec!["alice".into()],
+                        })
+                        .with_member(MemberRule::group_grants("admins", ["write".to_string()]))
+                        .with_member(MemberRule::group_grants(
+                            "corp-auditors",
+                            ["read".to_string()],
+                        )),
+                )
+                .with_tenant(
+                    TenantPolicy::new("tenant-b")
+                        .with_group(GroupDefinition {
+                            name: "admins".into(),
+                            users: vec!["bob".into()],
+                        })
+                        .with_member(MemberRule::group_grants("admins", ["write".to_string()])),
+                )
+                .build()
+                .unwrap();
 
         let ta = TenantId::new("tenant-a");
         let tb = TenantId::new("tenant-b");
@@ -1661,12 +1711,22 @@ mod tests {
         let auditor = Principal::user("auditor", SystemRole::User);
 
         // Tenant A's "admins" contains alice only; Tenant B's "admins" contains bob only.
-        assert!(policy.check_permission(alice, Some(&ta), "res", None, &"write".to_string()).is_ok());
-        assert!(policy.check_permission(bob, Some(&ta), "res", None, &"write".to_string()).is_err());
-        assert!(policy.check_permission(bob, Some(&tb), "res", None, &"write".to_string()).is_ok());
-        assert!(policy.check_permission(alice, Some(&tb), "res", None, &"write".to_string()).is_err());
+        assert!(policy
+            .check_permission(alice, Some(&ta), "res", None, &"write".to_string())
+            .is_ok());
+        assert!(policy
+            .check_permission(bob, Some(&ta), "res", None, &"write".to_string())
+            .is_err());
+        assert!(policy
+            .check_permission(bob, Some(&tb), "res", None, &"write".to_string())
+            .is_ok());
+        assert!(policy
+            .check_permission(alice, Some(&tb), "res", None, &"write".to_string())
+            .is_err());
         // Global group works inside tenant-a
-        assert!(policy.check_permission(auditor, Some(&ta), "res", None, &"read".to_string()).is_ok());
+        assert!(policy
+            .check_permission(auditor, Some(&ta), "res", None, &"read".to_string())
+            .is_ok());
         // groups_for_tenant returns local + global
         assert_eq!(policy.groups_for_tenant(Some(&ta)).len(), 2);
         // who_can_access resolves tenant-local groups
@@ -1704,7 +1764,10 @@ mod tests {
             )
             .build()
             .unwrap_err();
-        assert!(matches!(err_cross, PolicyValidationError::UnknownGroup { .. }));
+        assert!(matches!(
+            err_cross,
+            PolicyValidationError::UnknownGroup { .. }
+        ));
 
         // Empty member username in group must fail fast.
         let err_bad_member = AuthorizationPolicy::dynamic_builder(["read".to_string()])

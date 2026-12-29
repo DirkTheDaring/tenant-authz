@@ -750,7 +750,12 @@ mod tests {
 
         // Default masks unknown key as SignatureDoesNotMatch.
         assert!(matches!(
-            authenticate_request(&unknown_req, &DummyVerifier, &AuthSettings::default(), &store),
+            authenticate_request(
+                &unknown_req,
+                &DummyVerifier,
+                &AuthSettings::default(),
+                &store
+            ),
             Err(SecurityError::SignatureDoesNotMatch)
         ));
 

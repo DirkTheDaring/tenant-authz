@@ -125,9 +125,9 @@ impl AuthenticatedPrincipal {
     pub fn as_principal(&self) -> Principal<'_> {
         match self {
             AuthenticatedPrincipal::User(u) => Principal::from(u),
-            AuthenticatedPrincipal::ServiceAccount { name } => {
-                Principal::ServiceAccount { name: name.as_str() }
-            }
+            AuthenticatedPrincipal::ServiceAccount { name } => Principal::ServiceAccount {
+                name: name.as_str(),
+            },
         }
     }
 

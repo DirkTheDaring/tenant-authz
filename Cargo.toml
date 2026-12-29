@@ -5,6 +5,15 @@ edition = "2021"
 rust-version = "1.83"
 license = "MIT"
 description = "Fail-closed multi-tenant capability/role authorization, host tenancy routing, and optional SigV4/YAML credential adapters"
+readme = "README.md"
+repository = "https://github.com/DirkTheDaring/tenant-authz"
+documentation = "https://docs.rs/tenant-authz"
+keywords = ["authz", "rbac", "multi-tenant", "sigv4", "security"]
+categories = ["authentication", "web-programming"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 default = ["audit"]

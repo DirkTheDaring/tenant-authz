@@ -1,0 +1,36 @@
+name: Bug Report
+description: Report a bug or unexpected behavior (for security vulnerabilities, use Security Advisories instead)
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Note:** If this is a security vulnerability, please do **not** open a public issue. Use [Private Vulnerability Reporting](https://github.com/DirkTheDaring/tenant-authz/security/advisories/new) instead.
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clear and concise description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal code snippet or steps to reproduce the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs Actual Behavior
+      description: What did you expect to happen, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Crate & Rust Version
+      placeholder: "e.g., tenant-authz 0.2.0, rustc 1.83.0, features: [audit, sigv4]"
+    validations:
+      required: true

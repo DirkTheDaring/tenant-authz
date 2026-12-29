@@ -125,7 +125,8 @@ pub(super) fn resolve_tenant_capabilities<C: CapabilityKey, R: RoleBundle<C>>(
     // Anonymous principals never match MemberRules.
     if !matches!(principal, Principal::Anonymous) {
         for member in &tenant.members {
-            let Some(source) = member_matches(member, &tenant.groups, global_groups, principal) else {
+            let Some(source) = member_matches(member, &tenant.groups, global_groups, principal)
+            else {
                 continue;
             };
 

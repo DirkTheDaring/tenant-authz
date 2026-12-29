@@ -76,9 +76,9 @@ impl SigV4Verifier {
             ));
         }
 
-        let auth_header_value = req
-            .header("authorization")
-            .ok_or_else(|| AuthVerifyError::MalformedHeader("Missing Authorization header".into()))?;
+        let auth_header_value = req.header("authorization").ok_or_else(|| {
+            AuthVerifyError::MalformedHeader("Missing Authorization header".into())
+        })?;
 
         let parsed_auth = self.parse_authorization_header(auth_header_value)?;
 
@@ -87,7 +87,9 @@ impl SigV4Verifier {
         } else if let Some(v) = req.header("date") {
             ("date", v)
         } else {
-            return Err(AuthVerifyError::MalformedHeader("Missing Date header".into()));
+            return Err(AuthVerifyError::MalformedHeader(
+                "Missing Date header".into(),
+            ));
         };
 
         let timestamp = NaiveDateTime::parse_from_str(date_str, "%Y%m%dT%H%M%SZ")
@@ -398,12 +400,12 @@ impl SigV4Verifier {
             }
         }
 
-        let credential =
-            credential.ok_or_else(|| AuthVerifyError::MalformedHeader("Missing Credential".into()))?;
+        let credential = credential
+            .ok_or_else(|| AuthVerifyError::MalformedHeader("Missing Credential".into()))?;
         let signed_headers_str = signed_headers
             .ok_or_else(|| AuthVerifyError::MalformedHeader("Missing SignedHeaders".into()))?;
-        let signature =
-            signature.ok_or_else(|| AuthVerifyError::MalformedHeader("Missing Signature".into()))?;
+        let signature = signature
+            .ok_or_else(|| AuthVerifyError::MalformedHeader("Missing Signature".into()))?;
 
         let cred_parts: Vec<&str> = credential.splitn(2, '/').collect();
         if cred_parts.len() != 2 {
@@ -578,9 +580,8 @@ impl SigV4Verifier {
                 i += 1;
             }
         }
-        String::from_utf8(out).map_err(|_| {
-            AuthVerifyError::MalformedHeader("Invalid UTF-8 in query string".into())
-        })
+        String::from_utf8(out)
+            .map_err(|_| AuthVerifyError::MalformedHeader("Invalid UTF-8 in query string".into()))
     }
 
     fn hex_nibble(b: u8) -> Option<u8> {
@@ -602,10 +603,7 @@ impl SigV4Verifier {
             let lower_name = header_name.to_lowercase();
             let mut values = Vec::new();
             for val_str in req.header_values(&lower_name) {
-                let collapsed: String = val_str
-                    .split_whitespace()
-                    .collect::<Vec<&str>>()
-                    .join(" ");
+                let collapsed: String = val_str.split_whitespace().collect::<Vec<&str>>().join(" ");
                 values.push(collapsed);
             }
             if values.is_empty() {
@@ -664,9 +662,8 @@ impl SigV4Verifier {
     }
 
     fn uri_encode(&self, s: &str, encode_slash: bool) -> String {
-        let encoded =
-            percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC)
-                .to_string();
+        let encoded = percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC)
+            .to_string();
         let mut result = encoded
             .replace("%2D", "-")
             .replace("%2E", ".")
@@ -724,7 +721,9 @@ mod tests {
             ],
         );
 
-        let err = verifier.verify(&req, "UNSIGNED-PAYLOAD", "secret").unwrap_err();
+        let err = verifier
+            .verify(&req, "UNSIGNED-PAYLOAD", "secret")
+            .unwrap_err();
         assert!(matches!(err, AuthVerifyError::MalformedHeader(_)));
     }
 
@@ -1020,12 +1019,22 @@ mod tests {
     fn canonical_query_rejects_invalid_utf8_and_truncated_percent_and_distinguishes_plus() {
         let verifier = SigV4Verifier::new("us-east-1", "s3");
 
-        assert!(verifier.create_canonical_query_string(Some("k=%80")).is_err());
-        assert!(verifier.create_canonical_query_string(Some("k=%FF")).is_err());
-        assert!(verifier.create_canonical_query_string(Some("k=%2")).is_err());
+        assert!(verifier
+            .create_canonical_query_string(Some("k=%80"))
+            .is_err());
+        assert!(verifier
+            .create_canonical_query_string(Some("k=%FF"))
+            .is_err());
+        assert!(verifier
+            .create_canonical_query_string(Some("k=%2"))
+            .is_err());
 
-        let plus = verifier.create_canonical_query_string(Some("k=a+b")).unwrap();
-        let space = verifier.create_canonical_query_string(Some("k=a%20b")).unwrap();
+        let plus = verifier
+            .create_canonical_query_string(Some("k=a+b"))
+            .unwrap();
+        let space = verifier
+            .create_canonical_query_string(Some("k=a%20b"))
+            .unwrap();
         assert_eq!(plus, "k=a%2Bb");
         assert_eq!(space, "k=a%20b");
         assert_ne!(plus, space);
