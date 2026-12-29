@@ -1,0 +1,33 @@
+[package]
+name = "tenant-authz"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.83"
+license = "MIT"
+description = "Fail-closed multi-tenant capability/role authorization, host tenancy routing, and optional SigV4/YAML credential adapters"
+
+[features]
+default = ["audit"]
+audit = ["dep:tracing"]
+sigv4 = [
+    "dep:hmac",
+    "dep:sha2",
+    "dep:hex",
+    "dep:chrono",
+    "dep:percent-encoding",
+]
+yaml = ["dep:yaml-rust2"]
+test-bypass = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+thiserror = "1"
+zeroize = "1"
+
+tracing = { version = "0.1", optional = true }
+hmac = { version = "0.12", optional = true }
+sha2 = { version = "0.10", optional = true }
+hex = { version = "0.4", optional = true }
+chrono = { version = "0.4", optional = true }
+percent-encoding = { version = "2.3", optional = true }
+yaml-rust2 = { version = "0.10", optional = true }
