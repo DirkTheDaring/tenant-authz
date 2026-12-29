@@ -30,7 +30,7 @@ test-bypass = []
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-thiserror = "1"
+thiserror = "2"
 zeroize = "1"
 
 tracing = { version = "0.1", optional = true }
